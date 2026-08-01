@@ -15,6 +15,11 @@ async function expectScrollable(locator) {
 
 test("chat, calls, and message panes scroll independently", async ({ page, request }) => {
   await page.goto("/", { waitUntil: "networkidle" });
+  await page.keyboard.press("/");
+  await expect(page.locator("#sidebar-search")).toBeFocused();
+  await page.locator("#sidebar-search").fill("fixture");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sidebar-search")).toHaveValue("");
   const index = await (await request.get("/content/archive_index.json")).json();
   const groupChat = index.sources[0].chats.find((chat) => chat.kind === "group");
   const sidebar = page.locator("#sidebar-list");

@@ -92,7 +92,11 @@ function showError(message) {
   clearViewport();
   const element = document.createElement("div");
   element.className = "error";
-  element.textContent = message;
+  const heading = document.createElement("strong");
+  heading.textContent = "Archive unavailable";
+  const copy = document.createElement("span");
+  copy.textContent = message;
+  element.append(heading, copy);
   viewport.append(element);
 }
 
@@ -105,12 +109,16 @@ function showChatEmpty() {
   welcome.className = "welcome";
   const mark = document.createElement("div");
   mark.className = "welcome-mark";
-  mark.textContent = "◌";
+  mark.setAttribute("aria-hidden", "true");
+  mark.innerHTML = '<svg viewBox="0 0 40 40"><path d="M7 9h26v19H16l-9 6V9Z"/><path d="M13 16h14M13 21h10"/></svg>';
+  const eyebrow = document.createElement("div");
+  eyebrow.className = "eyebrow";
+  eyebrow.textContent = "Ready when you are";
   const heading = document.createElement("h2");
-  heading.textContent = "Archive ready";
+  heading.textContent = "Open a conversation";
   const copy = document.createElement("p");
-  copy.textContent = "Select a chat. Only the selected JSON is loaded.";
-  welcome.append(mark, heading, copy);
+  copy.textContent = "Choose a chat from the archive. Messages load only when you ask for them.";
+  welcome.append(mark, eyebrow, heading, copy);
   viewport.append(welcome);
 }
 
@@ -129,17 +137,31 @@ function makeListItem(label, secondary, count, active, onClick) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = `chat-item${active ? " active" : ""}`;
+  button.setAttribute("aria-current", active ? "true" : "false");
+  const avatar = document.createElement("span");
+  avatar.className = "list-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = String(label || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toLocaleUpperCase() || "?";
+  const copy = document.createElement("span");
+  copy.className = "list-copy";
   const strong = document.createElement("strong");
   strong.textContent = label;
+  const small = document.createElement("small");
+  small.textContent = secondary;
+  copy.append(strong, small);
+  button.append(avatar, copy);
   if (count != null) {
     const countElement = document.createElement("span");
     countElement.className = "count";
     countElement.textContent = formatCount(count);
-    strong.append(countElement);
+    button.append(countElement);
   }
-  const small = document.createElement("small");
-  small.textContent = secondary;
-  button.append(strong, small);
   button.addEventListener("click", onClick);
   return button;
 }
@@ -546,9 +568,11 @@ async function selectChat(chat, token = ++state.viewGeneration) {
 function renderCall(call) {
   const row = document.createElement("div");
   row.className = `call-row ${call.from_me ? "outgoing" : "incoming"}`;
+  row.setAttribute("role", "listitem");
   const icon = document.createElement("div");
   icon.className = "call-icon";
-  icon.textContent = call.kind === "video" ? "◉" : "⌕";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = call.from_me ? "↗" : "↙";
   const body = document.createElement("div");
   const callTitle = document.createElement("div");
   callTitle.className = "call-title";
@@ -695,7 +719,11 @@ function switchTab(tab) {
   if (state.tab === tab) return;
   state.tab = tab;
   clearQuery();
-  document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
+  document.querySelectorAll(".tab").forEach((button) => {
+    const active = button.dataset.tab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
   renderActiveView();
 }
 
@@ -720,6 +748,17 @@ searchInput.addEventListener("input", () => {
   state.searchStart = 0;
   state.searchEnd = 0;
   applySearch();
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+  if (event.key === "/" && !typing) {
+    event.preventDefault();
+    searchInput.focus();
+  } else if (event.key === "Escape" && document.activeElement === searchInput && searchInput.value) {
+    clearQuery();
+    applySearch();
+  }
 });
 
 document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => switchTab(button.dataset.tab)));
