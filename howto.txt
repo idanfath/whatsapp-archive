@@ -1,0 +1,4 @@
+use this to generate multijson from chat database
+https://github.com/KnugiHK/WhatsApp-Chat-Exporter
+(if for some reason not available, see main/softwares/program/imported/WhatsApp-Chat-Exporter)
+make sure to use flag: no html, json, multijson

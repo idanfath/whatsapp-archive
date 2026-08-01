@@ -1,0 +1,9 @@
+.tokensave
+SamsungFold4*
+content/SamsungFold4*
+**/__pycache__/
+*.pyc
+node_modules/
+test-results/
+playwright-report/
+llm/

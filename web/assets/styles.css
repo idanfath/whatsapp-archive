@@ -1,0 +1,96 @@
+:root {
+  color-scheme: light;
+  --ink: #17211d;
+  --muted: #718078;
+  --line: #dce5df;
+  --paper: #f7faf7;
+  --panel: #ffffff;
+  --wash: #eef4ef;
+  --accent: #1f7a57;
+  --accent-soft: #d9f0e3;
+  --outgoing: #e3f4e7;
+  --shadow: 0 18px 50px rgba(24, 50, 37, .08);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+button, input, select { font: inherit; }
+button { color: inherit; }
+.app-shell { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; height: 100vh; min-height: 0; overflow: hidden; }
+.sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.sidebar-head { padding: 24px 20px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #fbfdfb, #f5f9f5); }
+.eyebrow { color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+h1, h2, p { margin: 0; }
+.sidebar h1 { font-size: 26px; letter-spacing: -.04em; margin: 2px 0 18px; }
+.source-label { color: var(--muted); display: block; font-size: 11px; font-weight: 700; margin-bottom: 5px; text-transform: uppercase; }
+#source-select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); padding: 9px 10px; width: 100%; }
+.tabs { border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; margin: 18px -20px 12px; padding: 0 20px; }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 800; padding: 10px 4px; text-transform: uppercase; }
+.tab:hover, .tab.active { border-bottom-color: var(--accent); color: var(--accent); }
+.search-wrap { align-items: center; background: var(--wash); border: 1px solid transparent; border-radius: 8px; color: var(--muted); display: flex; gap: 8px; padding: 8px 10px; }
+.search-wrap:focus-within { border-color: var(--accent); }
+.search-wrap input { background: transparent; border: 0; color: var(--ink); min-width: 0; outline: 0; width: 100%; }
+.sidebar-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.list-empty, .list-note { color: var(--muted); padding: 24px 12px; text-align: center; }
+.chat-item { background: transparent; border: 0; border-radius: 9px; cursor: pointer; display: block; padding: 12px; text-align: left; width: 100%; }
+.chat-item:hover, .chat-item.active { background: var(--wash); }
+.chat-item strong { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item .count { color: var(--accent); float: right; font-size: 10px; font-weight: 800; }
+.main-panel { background: radial-gradient(circle at 80% 0%, #f4fbf5 0, var(--paper) 42%); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.main-header { align-items: center; background: rgba(255, 255, 255, .86); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; min-height: 78px; padding: 16px 28px; }
+.main-header h2 { font-size: 20px; letter-spacing: -.03em; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main-meta { color: var(--muted); font-size: 12px; text-align: right; }
+.status { color: var(--muted); min-height: 0; padding: 0 28px; }
+.status:not(:empty) { padding-bottom: 8px; padding-top: 8px; }
+.message-viewport { display: flex; flex: 1; flex-direction: column; gap: 7px; min-height: 0; overflow-y: auto; padding: 24px clamp(16px, 6vw, 90px) 48px; scroll-behavior: auto; }
+.welcome { color: var(--muted); margin: auto; max-width: 360px; padding: 40px 20px; text-align: center; }
+.welcome-mark { color: var(--accent); font-size: 44px; line-height: 1; margin-bottom: 14px; }
+.welcome h2 { color: var(--ink); font-size: 24px; letter-spacing: -.04em; margin-bottom: 8px; }
+.date-divider { align-self: center; background: var(--wash); border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; margin: 16px 0 6px; padding: 5px 10px; text-transform: uppercase; }
+.message { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 4px 12px 12px; box-shadow: 0 3px 12px rgba(24, 50, 37, .04); max-width: min(720px, 78%); min-width: 90px; padding: 10px 12px 7px; }
+.message.outgoing { align-self: flex-end; background: var(--outgoing); border-color: #c9e6d0; border-radius: 12px 4px 12px 12px; }
+.message.system-event { align-self: center; background: var(--wash); border-radius: 10px; color: var(--muted); font-size: 12px; max-width: min(640px, 90%); text-align: center; }
+.message-author { color: var(--accent); font-size: 11px; font-weight: 800; margin-bottom: 4px; }
+.message-body { overflow-wrap: anywhere; white-space: pre-wrap; }
+.message-time { color: var(--muted); float: right; font-size: 10px; margin: 8px 0 0 14px; }
+.message-raw { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.message-quote { background: rgba(31, 122, 87, .08); border-left: 3px solid var(--accent); border-radius: 4px; color: var(--muted); cursor: pointer; margin-bottom: 8px; max-width: 100%; padding: 6px 8px; }
+.message-quote strong { color: var(--accent); display: block; font-size: 10px; margin-bottom: 2px; text-transform: uppercase; }
+.message-quote span { display: block; max-height: 42px; overflow: hidden; text-overflow: ellipsis; white-space: pre-wrap; }
+.deleted { color: var(--muted); font-style: italic; }
+.attachment { margin: 3px 0 7px; }
+.attachment img { border-radius: 8px; display: block; max-height: 360px; max-width: min(100%, 480px); object-fit: contain; }
+.attachment video { border-radius: 8px; display: block; max-height: 360px; max-width: 100%; }
+.attachment audio { max-width: 100%; width: 320px; }
+.attachment a { color: var(--accent); font-weight: 700; overflow-wrap: anywhere; }
+.attachment.missing { background: rgba(113, 128, 120, .1); border: 1px dashed var(--muted); border-radius: 7px; color: var(--muted); padding: 10px; }
+.document { align-items: center; background: rgba(31, 122, 87, .07); border: 1px solid var(--line); border-radius: 8px; display: flex; gap: 10px; padding: 10px; }
+.document .file-mark { align-items: center; background: var(--accent); border-radius: 6px; color: white; display: flex; font-size: 10px; font-weight: 800; height: 32px; justify-content: center; min-width: 32px; }
+.document a { min-width: 0; }
+.contact-link { display: block; margin: 4px 0; }
+.contact-unavailable { color: var(--muted); display: block; font-size: 12px; font-style: italic; margin: 4px 0; }
+.reactions { clear: both; display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px; }
+.reaction { background: rgba(255, 255, 255, .7); border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; padding: 2px 7px; }
+.load-note { align-self: center; color: var(--muted); font-size: 11px; padding: 4px; }
+.call-row { align-items: center; align-self: stretch; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 12px; grid-template-columns: 32px minmax(0, 1fr) auto; padding: 11px 14px; }
+.call-row.outgoing { background: var(--outgoing); }
+.call-icon { align-items: center; background: var(--accent-soft); border-radius: 50%; color: var(--accent); display: flex; font-size: 16px; height: 30px; justify-content: center; width: 30px; }
+.call-title { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-detail, .call-time { color: var(--muted); font-size: 11px; }
+.call-time { text-align: right; }
+.error { align-self: center; background: #fff0ee; border: 1px solid #efc7c1; border-radius: 10px; color: #9b3c2f; max-width: 600px; padding: 14px 16px; }
+@media (max-width: 760px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { height: 43vh; min-height: 260px; }
+  .main-panel { height: 57vh; }
+  .sidebar-list { min-height: 0; }
+  .message { max-width: 92%; }
+  .main-header { padding: 14px 16px; }
+  .message-viewport { padding-left: 10px; padding-right: 10px; }
+}

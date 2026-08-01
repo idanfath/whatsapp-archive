@@ -1,0 +1,5 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Alice Redacted
+TEL;waid=123:+123
+END:VCARD

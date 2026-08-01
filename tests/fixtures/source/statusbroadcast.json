@@ -1,0 +1,8 @@
+{
+  "status@broadcast": {
+    "name": null,
+    "messages": {
+      "1": {"from_me": false, "timestamp": 5, "time": "00:00", "media": false, "key_id": "status-1", "meta": false, "data": "Status", "sender": null, "safe": true, "mime": null, "message_type": 0, "received_timestamp": null, "read_timestamp": null, "reply": null, "quoted_data": null, "caption": null, "thumb": null, "sticker": false, "reactions": {}}
+    }
+  }
+}

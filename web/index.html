@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhatsApp Archive</title>
+  <link rel="stylesheet" href="/web/assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Archive navigation">
+      <div class="sidebar-head">
+        <div class="eyebrow">Local archive</div>
+        <h1>WhatsApp</h1>
+        <label class="source-label" for="source-select">Source</label>
+        <select id="source-select"></select>
+        <nav class="tabs" aria-label="Archive sections">
+          <button class="tab active" data-tab="chats" type="button">Chats</button>
+          <button class="tab" data-tab="calls" type="button">Calls</button>
+        </nav>
+        <label class="search-wrap" for="sidebar-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="sidebar-search" type="search" placeholder="Search chats" autocomplete="off">
+        </label>
+      </div>
+      <div id="sidebar-list" class="sidebar-list" role="list"></div>
+    </aside>
+
+    <main class="main-panel">
+      <header id="main-header" class="main-header">
+        <div class="main-header-copy">
+          <div class="eyebrow">Archive viewer</div>
+          <h2 id="main-title">Choose a chat</h2>
+        </div>
+        <div id="main-meta" class="main-meta"></div>
+      </header>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <section id="message-viewport" class="message-viewport" aria-live="polite">
+        <div class="welcome">
+          <div class="welcome-mark">◌</div>
+          <h2>Archive ready</h2>
+          <p>Select a chat. Only the selected JSON is loaded.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/web/assets/app.js"></script>
+</body>
+</html>
+
