@@ -1,10 +1,12 @@
 import json
 import shutil
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 
 from engine.indexer import build_index
+from engine.search import SEARCH_INDEX_NAME, search_messages
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "source"
@@ -35,7 +37,17 @@ class IndexerTests(unittest.TestCase):
             written = json.loads((content / "archive_index.json").read_text())
             self.assertEqual(written, index)
 
+            search_path = content / SEARCH_INDEX_NAME
+            self.assertTrue(search_path.is_file())
+            self.assertEqual(stat.S_IMODE(search_path.stat().st_mode), 0o600)
+            first_page = search_messages(search_path, "Fixture Source", "ing", limit=1)
+            self.assertEqual(first_page["results"][0]["preview"], "Incoming")
+            self.assertEqual(first_page["next_offset"], 1)
+            second_page = search_messages(search_path, "Fixture Source", "ing", limit=1, offset=1)
+            self.assertEqual(second_page["results"][0]["preview"], "Outgoing")
+            self.assertIsNone(second_page["next_offset"])
+            self.assertEqual(search_messages(search_path, "Fixture Source", "status")["results"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
-

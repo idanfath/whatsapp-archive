@@ -18,10 +18,10 @@ else:
 
 WEB_ROOT = PROJECT_ROOT / "web"
 INDEX_PATH = CONTENT_ROOT / "archive_index.json"
+SEARCH_INDEX_PATH = CONTENT_ROOT / "archive_search.sqlite3"
 
 
 def content_path(*parts: str) -> Path:
     """Return a path below the configured archive content root."""
 
     return CONTENT_ROOT.joinpath(*parts)
-

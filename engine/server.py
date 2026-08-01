@@ -14,8 +14,9 @@ if __package__ in {None, ""}:  # Allow `python3 engine/server.py` from the proje
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from engine.config import CONTENT_ROOT, INDEX_PATH, WEB_ROOT
+from engine.config import CONTENT_ROOT, INDEX_PATH, SEARCH_INDEX_PATH, WEB_ROOT
 from engine.normalize import load_json, normalize_calls_payload, normalize_chat_payload
+from engine.search import SEARCH_INDEX_NAME, SearchUnavailable, search_messages
 
 
 def _safe_child(root: Path, relative: str) -> Path | None:
@@ -34,6 +35,7 @@ class ArchiveRequestHandler(BaseHTTPRequestHandler):
     web_root = WEB_ROOT
     content_root = CONTENT_ROOT
     index_path = INDEX_PATH
+    search_path = SEARCH_INDEX_PATH
     server_version = "WhatsAppArchive/1.0"
 
     def _json(self, value: object, status: int = 200) -> None:
@@ -64,7 +66,7 @@ class ArchiveRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/index":
             self._json(self._load_index())
             return True
-        if path not in {"/api/chat", "/api/calls"}:
+        if path not in {"/api/chat", "/api/calls", "/api/search"}:
             return False
 
         index = self._load_index()
@@ -72,6 +74,27 @@ class ArchiveRequestHandler(BaseHTTPRequestHandler):
         source = self._source(index, source_id)
         if not source:
             self._json({"error": "source not found"}, 404)
+            return True
+        if path == "/api/search":
+            search_query = query.get("q", [""])[0].strip()
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+            except ValueError:
+                self._json({"error": "invalid pagination"}, 400)
+                return True
+            if not 3 <= len(search_query) <= 200:
+                self._json({"error": "query must be between 3 and 200 characters"}, 400)
+                return True
+            if not 1 <= limit <= 200 or offset < 0:
+                self._json({"error": "invalid pagination"}, 400)
+                return True
+            try:
+                results = search_messages(self.search_path, source_id, search_query, limit, offset)
+            except SearchUnavailable as error:
+                self._json({"error": str(error)}, 503)
+                return True
+            self._json(results)
             return True
         if path == "/api/calls":
             calls = source.get("calls")
@@ -122,7 +145,10 @@ class ArchiveRequestHandler(BaseHTTPRequestHandler):
         if path == "/web" or path.startswith("/web/"):
             return _safe_child(self.web_root, path[len("/web/") :] if path.startswith("/web/") else "")
         if path == "/content" or path.startswith("/content/"):
-            return _safe_child(self.content_root, path[len("/content/") :] if path.startswith("/content/") else "")
+            relative = path[len("/content/") :] if path.startswith("/content/") else ""
+            if Path(relative).name.startswith(SEARCH_INDEX_NAME):
+                return None
+            return _safe_child(self.content_root, relative)
         return None
 
     def _serve_file(self, file_path: Path) -> None:
@@ -213,6 +239,7 @@ def make_server(
             "web_root": Path(web_root).resolve(),
             "content_root": Path(content_root).resolve(),
             "index_path": Path(content_root).resolve() / "archive_index.json",
+            "search_path": Path(content_root).resolve() / SEARCH_INDEX_NAME,
         },
     )
     return ThreadingHTTPServer((host, port), handler)

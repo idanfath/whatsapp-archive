@@ -376,6 +376,32 @@ def _normalize_message(
     }
 
 
+def iter_normalized_messages(
+    payload: Mapping[str, Any],
+    source_id: str,
+    jid: str | None = None,
+    contacts: Mapping[str, Any] | None = None,
+    content_root: str | Path | None = None,
+    source_path: str | Path | None = None,
+):
+    """Yield normalized messages without retaining a whole chat in memory."""
+
+    resolved_jid, chat = _outer_chat(payload, jid)
+    root = Path(content_root) if content_root else None
+    for index, (map_key, raw) in enumerate(_as_mapping(chat.get("messages")).items()):
+        if isinstance(raw, Mapping):
+            yield _normalize_message(
+                source_id,
+                resolved_jid,
+                str(map_key),
+                raw,
+                index,
+                contacts,
+                root,
+                source_path,
+            )
+
+
 def normalize_chat_payload(
     payload: Mapping[str, Any],
     source_id: str,
@@ -387,22 +413,7 @@ def normalize_chat_payload(
     """Return a normalized, chronologically ordered chat response."""
 
     resolved_jid, chat = _outer_chat(payload, jid)
-    root = Path(content_root) if content_root else None
-    raw_messages = _as_mapping(chat.get("messages"))
-    messages = [
-        _normalize_message(
-            source_id,
-            resolved_jid,
-            str(map_key),
-            raw,
-            index,
-            contacts,
-            root,
-            source_path,
-        )
-        for index, (map_key, raw) in enumerate(raw_messages.items())
-        if isinstance(raw, Mapping)
-    ]
+    messages = list(iter_normalized_messages(payload, source_id, jid, contacts, content_root, source_path))
     messages.sort(key=lambda message: (message["timestamp"] is None, message["timestamp"] or 0, message["entry_index"]))
     by_key_id: dict[str, dict[str, Any]] = {}
     for message in messages:

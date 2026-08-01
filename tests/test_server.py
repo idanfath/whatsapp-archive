@@ -3,8 +3,11 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from engine.indexer import build_index
+from engine.search import SEARCH_INDEX_NAME
 from engine.server import make_server
 
 
@@ -36,14 +39,7 @@ class ServerTests(unittest.TestCase):
                 "thumb": None, "sticker": False, "reactions": {},
             }}}}
             chat_file.write_text(json.dumps(payload))
-            index = {"version": 1, "sources": [{
-                "id": "Fixture Source", "name": "Fixture", "path": "Fixture Source", "chat_count": 1,
-                "has_calls": False, "has_status": False, "contacts": {}, "calls": None,
-                "chats": [{"jid": "123@s.whatsapp.net", "kind": "direct", "name": "123",
-                           "file": "Fixture Source/chat.json", "message_count": 2, "first_timestamp": 1.0,
-                           "last_timestamp": 2.0}],
-            }]}
-            (content / "archive_index.json").write_text(json.dumps(index))
+            build_index(content)
 
             server = make_server("127.0.0.1", 0, web, content)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -58,6 +54,20 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(api["messages"][0]["text"], "Hello")
                 self.assertEqual(api["messages"][1]["attachment"]["url"], "Fixture Source/WhatsApp/Media/WhatsApp Images/photo.jpg")
                 self.assertTrue(api["messages"][1]["attachment"]["exists"])
+                search = json.loads(urlopen(base + "/api/search?source=Fixture%20Source&q=hello&limit=1&offset=0").read())
+                self.assertEqual(search["results"][0]["preview"], "Hello")
+                self.assertEqual(search["results"][0]["jid"], "123@s.whatsapp.net")
+                self.assertIsNone(search["next_offset"])
+                with self.assertRaises(HTTPError) as blocked:
+                    urlopen(base + f"/content/{SEARCH_INDEX_NAME}")
+                self.assertEqual(blocked.exception.code, 404)
+                with self.assertRaises(HTTPError) as invalid:
+                    urlopen(base + "/api/search?source=Fixture%20Source&q=he")
+                self.assertEqual(invalid.exception.code, 400)
+                (content / SEARCH_INDEX_NAME).unlink()
+                with self.assertRaises(HTTPError) as unavailable:
+                    urlopen(base + "/api/search?source=Fixture%20Source&q=hello")
+                self.assertEqual(unavailable.exception.code, 503)
             finally:
                 server.shutdown()
                 server.server_close()

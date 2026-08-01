@@ -13,7 +13,8 @@ if __package__ in {None, ""}:  # Allow `python3 engine/indexer.py` from the proj
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from engine.config import CONTENT_ROOT
-from engine.normalize import build_contact_index, contact_name, load_json
+from engine.normalize import build_contact_index, contact_name, iter_normalized_messages, load_json
+from engine.search import SEARCH_INDEX_NAME, SearchIndexBuilder
 
 
 SPECIAL_CALL_JID = "000000000000000"
@@ -82,7 +83,11 @@ def _source_dirs(content_root: Path) -> list[Path]:
     )
 
 
-def _index_source(source_root: Path, content_root: Path) -> dict[str, Any]:
+def _index_source(
+    source_root: Path,
+    content_root: Path,
+    search_index: SearchIndexBuilder,
+) -> dict[str, Any]:
     source_path = _relative(source_root, content_root) if source_root != content_root else "."
     source_id = source_path if source_path != "." else "root"
     contacts = build_contact_index(source_root / "WhatsApp" / "vCards")
@@ -117,16 +122,31 @@ def _index_source(source_root: Path, content_root: Path) -> dict[str, Any]:
                 "last_timestamp": last,
             }
         elif category in {"direct", "group"}:
+            display_name = _display_name(jid, chat, contacts)
             chats.append(
                 {
                     "jid": jid,
                     "kind": category,
-                    "name": _display_name(jid, chat, contacts),
+                    "name": display_name,
                     "file": relative_file,
                     "message_count": len(messages),
                     "first_timestamp": first,
                     "last_timestamp": last,
                 }
+            )
+            search_index.add_messages(
+                source_id,
+                jid,
+                display_name,
+                category,
+                iter_normalized_messages(
+                    payload,
+                    source_id,
+                    jid,
+                    contacts,
+                    content_root,
+                    source_path,
+                ),
             )
 
     chats.sort(key=lambda item: (item["name"].casefold(), item["jid"]))
@@ -149,7 +169,9 @@ def build_index(content_root: str | Path = CONTENT_ROOT, output_path: str | Path
 
     root = Path(content_root).expanduser().resolve()
     output = Path(output_path).expanduser() if output_path else root / "archive_index.json"
-    sources = [_index_source(source, root) for source in _source_dirs(root)]
+    search_output = output.with_name(SEARCH_INDEX_NAME)
+    with SearchIndexBuilder(search_output) as search_index:
+        sources = [_index_source(source, root, search_index) for source in _source_dirs(root)]
     index = {"version": 1, "sources": sources}
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8") as handle:
