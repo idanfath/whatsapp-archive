@@ -112,6 +112,26 @@ Without uv: `pip install -r requirements.txt`, then `python3 engine/importer.py`
 
 Numbers saved without a country code are read as Indonesian. Set `WHATSAPP_COUNTRY_CODE` to change that.
 
+### What a backup should look like
+
+Copy the whole `WhatsApp` folder from the phone, usually at `Android/media/com.whatsapp/WhatsApp`, and add `key.txt`:
+
+```text
+WhatsApp/
+  key.txt                          the 64-digit key, added by you
+  Databases/msgstore.db.crypt15    the messages, required
+  Media/                           photos, voice messages, documents
+```
+
+- **Use an end-to-end encrypted backup with a 64-digit key.** Turn it on in WhatsApp under Settings > Chats > Chat backup, and choose the key instead of a password or passkey. Then back up before copying the folder.
+- **The file name matters.** Only `msgstore.db.crypt15`, or an already decrypted `msgstore.db`, is read. Dated copies such as `msgstore-2026-03-12.1.db.crypt15` and older formats such as `.crypt14` are not.
+- **Media is optional.** Files that were never downloaded, or are gone from the phone, show as a small preview or as missing.
+
+Inside, `msgstore.db` is WhatsApp's own SQLite database. The importer reads about 40 of its tables, such as `message`, `chat`, `jid` and `message_media`. The full list is at the top of [`engine/backups.py`](engine/backups.py).
+
+> [!WARNING]
+> WhatsApp doesn't document this format and can change it at any time. It was last checked with a backup from March 2026. If a table or column is missing, the importer leaves that data out without a warning, so compare a few chats with your phone after importing. Keep the original backup and key, so you can import again after a fix.
+
 ### Shortcuts
 
 | Key | Action |
