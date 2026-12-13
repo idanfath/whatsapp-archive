@@ -63,6 +63,16 @@ export function icon(name, className = "") {
   return svg;
 }
 
+/** Senders choose link addresses, so only http(s) ones may become links. */
+export function webUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function api(name, params = {}, signal) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value != null));
   let response;

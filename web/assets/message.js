@@ -1,4 +1,4 @@
-import { h, icon, clock, duration, spoken, fileSize, fullDate, phoneNumber, plural } from "./util.js";
+import { h, icon, clock, duration, spoken, fileSize, fullDate, phoneNumber, plural, webUrl } from "./util.js";
 import { nameOf, colorOf, iconFor, summary, systemText, deletedText, callTitle, store } from "./store.js";
 import { rich, isJumbo } from "./text.js";
 import { voice } from "./player.js";
@@ -92,10 +92,10 @@ function documentBlock(media) {
 }
 
 function linkBlock(link) {
-  let host = "";
-  try { host = new URL(link.url).hostname.replace(/^www\./, ""); } catch { return null; }
-  return h("a", { class: "link-card", href: link.url, target: "_blank", rel: "noopener noreferrer" },
-    link.thumb && h("img", { src: `/thumb/${link.thumb}`, alt: "", loading: "lazy" }), h("span", {}, h("strong", {}, link.title), link.about && h("span", {}, link.about), h("small", {}, host)));
+  const url = webUrl(link.url);
+  if (!url) return null;
+  return h("a", { class: "link-card", href: url.href, target: "_blank", rel: "noopener noreferrer" },
+    link.thumb && h("img", { src: `/thumb/${link.thumb}`, alt: "", loading: "lazy" }), h("span", {}, h("strong", {}, link.title), link.about && h("span", {}, link.about), h("small", {}, url.hostname.replace(/^www\./, ""))));
 }
 
 function albumBlock(message, gallery) {

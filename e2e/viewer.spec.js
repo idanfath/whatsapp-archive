@@ -91,6 +91,13 @@ test("formatting, read ticks, calls, starred and group info", async ({ page }) =
   await expect(page.locator("#side-panel .badge")).toHaveText("Admin");
 });
 
+test("link previews only open web addresses", async ({ page }) => {
+  await open(page, "Alice");
+  await expect(page.locator(".link-card")).toHaveCount(1);
+  await expect(page.locator(".link-card")).toHaveAttribute("href", "https://www.example.com/a");
+  await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
+});
+
 test("on a phone the list and chat are separate screens", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, "Alice");

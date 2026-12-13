@@ -1,4 +1,4 @@
-import { h, icon, api, listTime, clock, dayKey, dayLabel, duration, fileSize, fullDate, number, plural } from "./util.js";
+import { h, icon, api, listTime, clock, dayKey, dayLabel, duration, fileSize, fullDate, number, plural, webUrl } from "./util.js";
 import { store, chatName, nameOf, phoneOf, iconFor, summary, isMe } from "./store.js";
 import { avatar, personAvatar, ticks, tile } from "./message.js";
 import { rich, snippet } from "./text.js";
@@ -300,6 +300,7 @@ const sortable = (person) => (isMe(person) ? "  " : store.people[person]?.[0] ? 
 
 function linkRow(message) {
   const url = /https?:\/\/[^\s<>"]+/i.exec(message.text || "")?.[0] || message.link?.url;
-  return h("div", { class: "link-row" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, h("strong", {}, message.link?.title || url), h("small", {}, url)),
+  const safe = webUrl(url);
+  return h("div", { class: "link-row" }, h(safe ? "a" : "span", safe ? { href: safe.href, target: "_blank", rel: "noopener noreferrer" } : {}, h("strong", {}, message.link?.title || url), h("small", {}, url)),
     h("a", { class: "text-link", href: link(message.chat, message.id) }, `${message.me ? "You" : nameOf(message.p)}, ${fullDate(message.t)}`));
 }

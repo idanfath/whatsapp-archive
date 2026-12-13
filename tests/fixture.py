@@ -20,6 +20,7 @@ TABLES = {
     "message_thumbnail": "message_row_id thumbnail",
     "message_quoted": "message_row_id key_id from_me sender_jid_row_id message_type text_data",
     "message_quoted_media": "message_row_id thumbnail media_name",
+    "message_text": "message_row_id url page_title description",
     "message_system": "message_row_id action_type",
     "message_system_chat_participant": "message_row_id user_jid_row_id",
     "message_association": "child_message_row_id parent_message_row_id association_type",
@@ -72,6 +73,7 @@ def create(content: Path) -> None:
     message(1, 1, 0, "Hello from the phone number", at=1000)
     message(2, 2, 0, "Hello from the private ID", at=2000)
     message(3, 1, 0, "My *bold* reply", me=1, at=3000, status=13, star=1)
+    add("message_text", (1, "javascript:alert(1)", "Unsafe preview", None), (2, "https://www.example.com/a", "Safe preview", None))
     message(4, 4, 0, "secret words", at=1000)
 
     message(10, 3, 7, me=1, sender=ALICE_LID, at=0)
