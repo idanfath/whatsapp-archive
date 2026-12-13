@@ -1,4 +1,4 @@
-import { h, icon, duration } from "./util.js";
+import { h, icon, duration, file } from "./util.js";
 
 /** One shared audio element, so a note keeps playing while its bubble is redrawn. */
 const audio = new Audio();
@@ -45,7 +45,7 @@ export function voice(media) {
       previous.root.querySelector(".voice-play").replaceChildren(icon("play"));
     }
     current = { root, total: media.dur };
-    audio.src = `/media/${media.id}`;
+    audio.src = file("media", media.id);
     audio.playbackRate = Number(speed.dataset.rate);
   };
   const play = h("button", { class: "voice-play", type: "button", ariaLabel: "Play", onclick: () => {

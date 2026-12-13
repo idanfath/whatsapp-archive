@@ -11,6 +11,10 @@ from engine.server import make_server
 from tests import fixture
 
 with tempfile.TemporaryDirectory() as temporary:
-    fixture.create(Path(temporary))
-    build(Path(temporary))
-    make_server(port=8767, content_root=Path(temporary)).serve_forever()
+    content = Path(temporary)
+    fixture.create(content / "main")
+    fixture.create_older(content / "main")
+    fixture.create_older(content / "second")
+    build(content / "main")
+    build(content / "second")
+    make_server(port=8767, content_root=content).serve_forever()

@@ -27,12 +27,15 @@ class ContactTests(unittest.TestCase):
 
 
 class ArchiveTests(unittest.TestCase):
+    root = "/p/My%20phone"
+
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory()
         cls.content = Path(cls.temporary.name)
-        fixture.create(cls.content)
-        build(cls.content)
+        cls.profile = cls.content / "My phone"
+        fixture.create(cls.profile)
+        build(cls.profile)
         cls.server = make_server(port=0, content_root=cls.content)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_port}"
@@ -54,7 +57,7 @@ class ArchiveTests(unittest.TestCase):
 
     @classmethod
     def api(cls, name, **query):
-        return json.load(cls.get(f"/api/{name}?{urlencode(query)}"))
+        return json.load(cls.get(f"{cls.root}/api/{name}?{urlencode(query)}"))
 
     def assertStatus(self, status, path, **headers):
         with self.assertRaises(HTTPError) as caught:
@@ -66,8 +69,8 @@ class ArchiveTests(unittest.TestCase):
         return next(m for m in self.start if m["kind"] == kind)
 
     def test_archive_is_private_to_the_user(self):
-        self.assertEqual(stat.S_IMODE((self.content / "archive.sqlite3").stat().st_mode), 0o600)
-        self.assertFalse((self.content / "archive.sqlite3.tmp").exists())
+        self.assertEqual(stat.S_IMODE((self.profile / "archive.sqlite3").stat().st_mode), 0o600)
+        self.assertFalse((self.profile / "archive.sqlite3.tmp").exists())
 
     def test_phone_and_private_identities_become_one_chat(self):
         alice = self.chats["62811"]
@@ -139,38 +142,127 @@ class ArchiveTests(unittest.TestCase):
 
     def test_files_stream_and_unsafe_types_only_download(self):
         photo = self.of_kind("image")["media"][0]["id"]
-        response = self.get(f"/media/{photo}", Range="bytes=0-3")
+        response = self.get(f"{self.root}/media/{photo}", Range="bytes=0-3")
         self.assertEqual((response.status, response.read()), (206, b"\x89PNG"))
-        self.assertStatus(416, f"/media/{photo}", Range="bytes=999999-")
+        self.assertStatus(416, f"{self.root}/media/{photo}", Range="bytes=999999-")
         page = next(m["media"][0] for m in self.start if m["kind"] == "document" and m["media"][0].get("ok"))
-        response = self.get(f"/media/{page['id']}")
+        response = self.get(f"{self.root}/media/{page['id']}")
         self.assertEqual(response.headers["Content-Type"], "application/octet-stream")
         self.assertTrue(response.headers["Content-Disposition"].startswith("attachment"))
 
     def test_nothing_outside_the_archive_is_reachable(self):
         self.assertFalse(any(m["media"][0].get("ok") for m in self.start if m["kind"] == "document" and m["media"][0]["name"] == "key.txt"))
-        for path in ("/content/Phone/WhatsApp/key.txt", "/media/19", "/assets/..%2f..%2fREADME.md", "/archive.sqlite3"):
+        for path in ("/content/My%20phone/Phone/WhatsApp/key.txt", f"{self.root}/media/19", "/assets/..%2f..%2fREADME.md", f"{self.root}/archive.sqlite3",
+                     "/p/nobody/api/bootstrap", "/p/../api/bootstrap", "/p/..%2fMy%20phone/api/bootstrap", "/api/bootstrap"):
             self.assertStatus(404, path)
-        self.assertStatus(403, "/api/bootstrap", Host="evil.example")
-        self.assertStatus(403, "/api/bootstrap", Sec_Fetch_Site="cross-site", Sec_Fetch_Mode="no-cors")
+        self.assertStatus(403, f"{self.root}/api/bootstrap", Host="evil.example")
+        self.assertStatus(403, f"{self.root}/api/bootstrap", Sec_Fetch_Site="cross-site", Sec_Fetch_Mode="no-cors")
 
     def test_bad_requests(self):
         for path, status in (("/api/messages", 400), ("/api/messages?chat=x", 400), ("/api/messages?chat=9999", 404), ("/api/search?q=", 400), ("/api/nope", 404)):
-            self.assertStatus(status, path)
+            self.assertStatus(status, self.root + path)
 
     def test_failed_import_keeps_the_previous_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
-            content = Path(temporary)
-            fixture.create(content)
-            build(content)
-            database = content / "Phone" / "WhatsApp" / "Databases" / "msgstore.db"
+            profile = Path(temporary)
+            fixture.create(profile)
+            build(profile)
+            database = profile / "Phone" / "WhatsApp" / "Databases" / "msgstore.db"
             with sqlite3.connect(database) as db:
                 db.execute("UPDATE message SET timestamp = 'broken' WHERE _id = 1")
-            before = (content / "archive.sqlite3").read_bytes()
+            before = (profile / "archive.sqlite3").read_bytes()
             with self.assertRaises(Exception):
-                build(content)
-            self.assertEqual((content / "archive.sqlite3").read_bytes(), before)
-            self.assertFalse((content / "archive.sqlite3.tmp").exists())
+                build(profile)
+            self.assertEqual((profile / "archive.sqlite3").read_bytes(), before)
+            self.assertFalse((profile / "archive.sqlite3.tmp").exists())
+
+
+class MergeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory()
+        content = Path(cls.temporary.name)
+        cls.profile = content / "main"
+        fixture.create(cls.profile)
+        fixture.create_older(cls.profile)
+        fixture.create_older(content / "other")
+        (content / "new" / "2026" / "WhatsApp").mkdir(parents=True)
+        cls.before = cls.snapshot()
+        build(cls.profile)
+        build(content / "other")
+        cls.server = make_server(port=0, content_root=content)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.boot = cls.api("/p/main/api/bootstrap")
+        cls.chats = {c["jid"]: c for c in cls.boot["chats"]}
+        cls.people = {p[1]: int(i) for i, p in cls.boot["people"].items()}
+        cls.club = cls.messages("123@g.us")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.temporary.cleanup()
+
+    @classmethod
+    def snapshot(cls):
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in cls.profile.glob("*/WhatsApp/**/*") if p.is_file()}
+
+    @classmethod
+    def api(cls, path):
+        with urlopen(f"http://127.0.0.1:{cls.server.server_port}{path}") as response:
+            return json.load(response)
+
+    @classmethod
+    def messages(cls, jid):
+        chat = cls.chats[jid]
+        return cls.api(f"/p/main/api/messages?chat={chat['id']}&around={chat['first']}&limit=40")["messages"]
+
+    def test_backups_are_never_changed(self):
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_shared_messages_appear_once_and_the_newest_version_wins(self):
+        self.assertEqual([m.get("text") for m in self.messages("62811")],
+                         ["Hello from the phone number", "Cleared on the new phone", "Hello from the private ID", "My *bold* reply", None])
+        self.assertEqual(sum(m["kind"] == "poll" for m in self.club), 1)
+        poll = next(m for m in self.club if m["kind"] == "poll")["poll"]
+        self.assertEqual([len(o["by"]) for o in poll], [0, 2])
+
+    def test_what_only_the_older_backup_has_is_kept(self):
+        self.assertEqual(self.messages("62833")[0]["text"], "Only the old phone had this chat")
+        self.assertEqual(len(self.api("/p/main/api/calls")["calls"]), 3)
+
+    def test_chat_details_come_from_the_newest_backup(self):
+        club = self.chats["123@g.us"]
+        self.assertEqual((club["name"], club["archived"]), ("Book club", 0))
+        members = self.api(f"/p/main/api/info?chat={club['id']}")["members"]
+        self.assertEqual({p for p, _ in members}, {self.people[n] for n in ("62800", "62811", "62822")})
+
+    def test_a_message_deleted_for_everyone_later_is_kept_whole(self):
+        message = next(m for m in self.club if m.get("recalled"))
+        self.assertEqual((message["text"], message["p"]), ("Wrong group, sorry", self.people["62822"]))
+        self.assertEqual(message["reactions"], [["😂", self.people["62833"]]])
+        self.assertEqual(message["quote"]["id"], next(m for m in self.club if m["kind"] == "album")["id"])
+        self.assertFalse(any(m["kind"] == "deleted" for m in self.club))
+
+    def test_a_file_missing_from_the_newest_backup_comes_from_the_older(self):
+        with sqlite3.connect(self.profile / "archive.sqlite3") as db:
+            paths = {p for p, in db.execute("SELECT path FROM media WHERE path IS NOT NULL")}
+        self.assertIn("Old phone/WhatsApp/Media/WhatsApp Images/gone.png", paths)
+        self.assertIn("Phone/WhatsApp/Media/WhatsApp Images/photo.png", paths)
+        photo = next(m for m in self.club if m["kind"] == "image")["media"][0]["id"]
+        with urlopen(f"http://127.0.0.1:{self.server.server_port}/p/main/media/{photo}") as response:
+            self.assertEqual(response.read(), fixture.PNG)
+
+    def test_backup_summary(self):
+        self.assertEqual([(b["name"], b["messages"], b["supplied"]) for b in self.boot["backups"]][1], ("Old phone", 6, 3))
+
+    def test_profiles_stay_apart(self):
+        profiles = {p["name"]: p for p in self.api("/api/profiles")["profiles"]}
+        self.assertEqual({n: p["ready"] for n, p in profiles.items()}, {"main": True, "other": True, "new": False})
+        self.assertEqual(profiles["main"]["phone"], "62800")
+        other = self.api("/p/other/api/bootstrap")
+        self.assertEqual({c["name"] for c in other["chats"] if c["kind"] == "group"}, {"Old club name"})
+        self.assertEqual(self.api("/p/other/api/search?q=chapter")["messages"], [])
 
 
 if __name__ == "__main__":

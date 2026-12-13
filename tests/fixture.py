@@ -38,20 +38,10 @@ TABLES = {
 ME, ALICE, ALICE_LID, BOB, GROUP, LOCKED = 1, 2, 3, 4, 5, 6
 
 
-def create(content: Path) -> None:
-    source = content / "Phone" / "WhatsApp"
-    images = source / "Media" / "WhatsApp Images"
-    images.mkdir(parents=True)
-    (source / "Databases").mkdir()
-    (source / "key.txt").write_text("0" * 64)
-    (images / "photo.png").write_bytes(PNG)
-    (images / "hd.png").write_bytes(PNG)
-    (images / "page.html").write_text("<script>alert(1)</script>")
-    contacts = content / "contacts"
-    contacts.mkdir()
-    (contacts / "contacts.vcf").write_text(
-        "BEGIN:VCARD\nFN:Alice\nTEL;waid=62811:+62 811\nEND:VCARD\nBEGIN:VCARD\nFN:Locked Friend\nTEL:0899\nEND:VCARD\n")
+def _database(source: Path):
+    """Create an empty message database and return it with a function that fills its tables."""
 
+    (source / "Databases").mkdir(parents=True)
     db = sqlite3.connect(source / "Databases" / "msgstore.db")
     for table, columns in TABLES.items():
         db.execute(f"CREATE TABLE {table} ({', '.join(columns.split())})")
@@ -59,6 +49,23 @@ def create(content: Path) -> None:
     def add(table: str, *rows: tuple) -> None:
         db.executemany(f"INSERT INTO {table} VALUES ({', '.join('?' * len(TABLES[table].split()))})", rows)
 
+    return db, add
+
+
+def create(profile: Path) -> None:
+    source = profile / "Phone" / "WhatsApp"
+    images = source / "Media" / "WhatsApp Images"
+    images.mkdir(parents=True)
+    (source / "key.txt").write_text("0" * 64)
+    (images / "photo.png").write_bytes(PNG)
+    (images / "hd.png").write_bytes(PNG)
+    (images / "page.html").write_text("<script>alert(1)</script>")
+    contacts = profile / "contacts"
+    contacts.mkdir()
+    (contacts / "contacts.vcf").write_text(
+        "BEGIN:VCARD\nFN:Alice\nTEL;waid=62811:+62 811\nEND:VCARD\nBEGIN:VCARD\nFN:Locked Friend\nTEL:0899\nEND:VCARD\n")
+
+    db, add = _database(source)
     add("jid", (ME, "62800", "s.whatsapp.net", "62800@s.whatsapp.net"), (ALICE, "62811", "s.whatsapp.net", "62811@s.whatsapp.net"),
         (ALICE_LID, "999111", "lid", "999111@lid"), (BOB, "62822", "s.whatsapp.net", "62822@s.whatsapp.net"),
         (GROUP, "123", "g.us", "123@g.us"), (LOCKED, "62899", "s.whatsapp.net", "62899@s.whatsapp.net"))
@@ -108,5 +115,40 @@ def create(content: Path) -> None:
     message(30, 1, 90, me=0, at=4000)
     add("message_call_log", (30, 1))
     add("call_log", (1, ALICE, 0, START + 4000, 0, 0, 2, None), (2, ALICE, 1, START + 5000, 1, 65, 5, None))
+    db.commit()
+    db.close()
+
+
+def create_older(profile: Path) -> None:
+    """Add an earlier backup of the same account. Its row numbers mean other things than in the newer one."""
+
+    source = profile / "Old phone" / "WhatsApp"
+    images = source / "Media" / "WhatsApp Images"
+    images.mkdir(parents=True)
+    (images / "gone.png").write_bytes(PNG)
+    db, add = _database(source)
+    me, bob, alice, carol, group = range(1, 6)
+    add("jid", (me, "62800", "s.whatsapp.net", "62800@s.whatsapp.net"), (bob, "62822", "s.whatsapp.net", "62822@s.whatsapp.net"),
+        (alice, "62811", "s.whatsapp.net", "62811@s.whatsapp.net"), (carol, "62833", "s.whatsapp.net", "62833@s.whatsapp.net"),
+        (group, "123", "g.us", "123@g.us"))
+    add("chat", (1, group, "Old club name", START, 1, 0), (2, alice, None, None, 0, 0), (3, carol, None, None, 0, 0))
+    add("group_participant_user", (group, me, 0), (group, carol, 0))
+
+    def message(row, chat, kind, key, text=None, me=0, sender=None, at=0):
+        add("message", (row, chat, me, key, sender, 0, START + at, kind, text, 0, row))
+
+    message(1, 2, 0, "key1", "Before an edit", at=1000)
+    message(2, 2, 0, "cleared", "Cleared on the new phone", at=1500)
+    message(3, 3, 0, "carol", "Only the old phone had this chat", at=100)
+    message(4, 1, 1, "key11", "Look <img src=x onerror=alert(1)>", sender=alice, at=1000)
+    add("message_media", (4, "Media/WhatsApp Images/gone.png", "image/png", None, len(PNG), 100, 80, None, None, None, None))
+    message(11, 1, 0, "key20", "Wrong group, sorry", sender=bob, at=7000)
+    add("message_quoted", (11, "key14", 0, bob, 1, None))
+    message(12, 1, 66, "key17", "Where next?", sender=bob, at=4000)
+    add("message_poll_option", (1, 12, "Library"), (2, 12, "Cafe"))
+    add("message_add_on", (1, 11, 56, 0, carol, 1), (2, 12, 67, 0, carol, 1))
+    add("message_add_on_reaction", (1, "😂"))
+    add("message_add_on_poll_vote_selected_option", (2, 1))
+    add("call_log", (1, carol, 0, START + 50, 0, 9, 5, None), (2, alice, 0, START + 4000, 0, 0, 2, None))
     db.commit()
     db.close()

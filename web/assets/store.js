@@ -1,10 +1,11 @@
-import { phoneNumber } from "./util.js";
+import { phoneNumber, profile } from "./util.js";
 
 /** Everything loaded once at start: people, chats, and who "you" are. */
-export const store = { me: 0, version: "", people: {}, chats: [], byId: new Map() };
+export const store = { me: 0, version: "", backups: [], people: {}, chats: [], byId: new Map() };
 
 export function fill(data) {
   Object.assign(store, data);
+  profile.version = data.version;
   store.byId = new Map(store.chats.map((chat) => [chat.id, chat]));
 }
 

@@ -1,4 +1,4 @@
-import { $, h, icon, api } from "./util.js";
+import { $, h, icon, api, loadProfiles } from "./util.js";
 import { store, fill, isMe, nameOf, phoneOf } from "./store.js";
 import { Conversation } from "./conversation.js";
 import { ListPanel, SidePanel } from "./panels.js";
@@ -8,20 +8,13 @@ import { personAvatar } from "./message.js";
 const app = $("#app");
 let list, side, conversation;
 
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("theme", theme);
-  drawRail();
-}
-
 function drawRail() {
   const item = (view, label, symbol) => h("button", { class: "rail-button", type: "button", title: label, ariaLabel: label,
     "aria-current": (["archived", "locked"].includes(list.view) ? "chats" : list.view) === view ? "page" : null,
     onclick: () => { list.show(view); app.dataset.pane = "list"; drawRail(); } }, icon(symbol), h("span", {}, label));
-  const dark = document.documentElement.dataset.theme === "dark";
-  $("#rail").replaceChildren(item("chats", "Chats", "chat"), item("calls", "Calls", "phone"), item("starred", "Starred", "star"),
-    h("button", { class: "rail-button theme", type: "button", title: dark ? "Use light theme" : "Use dark theme", ariaLabel: dark ? "Use light theme" : "Use dark theme",
-      onclick: () => setTheme(dark ? "light" : "dark") }, icon(dark ? "sun" : "moon"), h("span", {}, dark ? "Light" : "Dark")));
+  const settings = item("settings", "Settings", "settings");
+  settings.classList.add("last");
+  $("#rail").replaceChildren(item("chats", "Chats", "chat"), item("calls", "Calls", "phone"), item("starred", "Starred", "star"), settings);
 }
 
 /** Addresses look like #12 (a chat) or #12/3456 (a message in it). */
@@ -92,6 +85,7 @@ document.addEventListener("keydown", (event) => {
 
 async function start() {
   try {
+    await loadProfiles();
     fill(await api("bootstrap"));
   } catch (error) {
     $("#chat-panel").replaceChildren(h("div", { class: "failure" }, h("p", {}, error.message), h("button", { class: "button", type: "button", onclick: () => location.reload() }, "Try again")));

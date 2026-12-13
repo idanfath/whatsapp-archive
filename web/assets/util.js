@@ -48,6 +48,8 @@ const PATHS = {
   outgoing: "M7 17 17 7M9 7h8v8",
   link: "M10 14a4 4 0 0 0 6 .4l2.500-2.500a4 4 0 0 0-5.700-5.700L11.500 7.500M14 10a4 4 0 0 0-6-.4l-2.500 2.500a4 4 0 0 0 5.700 5.700l1.300-1.300",
   clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 7.500V12l3 2",
+  check: "m5 12.500 4.500 4.500L19 7.500",
+  settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.300 3.500h3.400l.5 2.500 1.800 1 2.400-.8 1.700 2.900-1.900 1.700v2.400l1.900 1.700-1.700 2.900-2.400-.8-1.800 1-.5 2.500h-3.400l-.5-2.500-1.800-1-2.400.8-1.700-2.900 1.900-1.700v-2.400L3.900 9.100l1.700-2.900 2.400.8 1.800-1z",
   retry: "M19 12a7 7 0 1 1-2-5M19 4v4h-4",
 };
 const FILLED = { play: "M8 5.500v13l10.500-6.500z", pause: "M7 5.500h3.500v13H7zM13.500 5.500H17v13h-3.500z", starred: PATHS.star };
@@ -73,11 +75,36 @@ export function webUrl(value) {
   }
 }
 
-export async function api(name, params = {}, signal) {
+/** The open account. Every profile has its own archive, so its name is part of each address. */
+export const profile = { name: "", version: "", all: [] };
+const root = () => `/p/${encodeURIComponent(profile.name)}`;
+/** Address of a stored file. The version keeps the browser from reusing files of an older import. */
+export const file = (kind, id, download = false) => `${root()}/${kind}/${id}?v=${profile.version}${download ? "&download" : ""}`;
+export function openProfile(name) {
+  location.href = `/?profile=${encodeURIComponent(name)}`;
+}
+
+/** Choose the account from the address, then the last one used, then the first. */
+export async function loadProfiles() {
+  profile.all = (await request("/api/profiles")).profiles;
+  const ready = profile.all.filter((item) => item.ready);
+  const wanted = [new URLSearchParams(location.search).get("profile"), localStorage.getItem("profile")];
+  const chosen = wanted.map((name) => ready.find((item) => item.name === name)).find(Boolean) || ready[0];
+  if (!chosen) throw new Error(profile.all[0]?.problem || "No backups yet. Put one in content/<your name>/<backup name>/WhatsApp, then run: uv run engine/importer.py");
+  profile.name = chosen.name;
+  localStorage.setItem("profile", chosen.name);
+  if (profile.all.length > 1) history.replaceState(null, "", `/?profile=${encodeURIComponent(chosen.name)}${location.hash}`);
+}
+
+export function api(name, params = {}, signal) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value != null));
+  return request(`${root()}/api/${name}?${query}`, signal);
+}
+
+async function request(address, signal) {
   let response;
   try {
-    response = await fetch(`/api/${name}?${query}`, { signal });
+    response = await fetch(address, { signal });
   } catch (error) {
     if (error.name === "AbortError") throw error;
     throw new Error("The archive server isn't running. Start it, then try again.");

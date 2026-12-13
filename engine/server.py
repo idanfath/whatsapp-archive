@@ -10,14 +10,13 @@ import sqlite3
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, unquote, urlsplit
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from engine.config import ARCHIVE_NAME, CONTENT_ROOT, WEB_ROOT
+from engine.config import ARCHIVE_NAME, CONTENT_ROOT, SCHEMA_VERSION, WEB_ROOT, find_profiles
 
-SCHEMA_VERSION = "3"
 PAGE, MAX_PAGE = 80, 200
 
 # Anything else downloads instead of opening, so a received .html or .svg cannot run here.
@@ -73,7 +72,7 @@ class Archive:
             chat = {k: row[k] for k in ("id", "jid", "kind", "name", "person", "archived", "locked", "favorite", "count", "photo", "last_ts")}
             chats.append(chat | {"first": row["first_id"], "final": row["last_id"], "last": json.loads(row["last"])})
         people = {row["id"]: [row["name"], row["phone"], row["saved"]] for row in self.rows("SELECT * FROM people")}
-        return {"me": int(self.meta["me"] or 0), "version": self.meta["built"], "people": people, "chats": chats}
+        return {"me": int(self.meta["me"] or 0), "version": self.meta["built"], "backups": json.loads(self.meta["backups"]), "people": people, "chats": chats}
 
     def messages(self, chat: int, before: int | None, after: int | None, around: int | None, limit: int) -> dict:
         info = self.chat(chat)
@@ -214,14 +213,32 @@ class Handler(BaseHTTPRequestHandler):
             if not asset.is_relative_to((self.web_root / "assets").resolve()):
                 raise ApiError(404, "Not found")
             return self._file(asset)
-        archive = Archive(self.content_root / ARCHIVE_NAME)
+        if path == "/api/profiles":
+            return self._json({"profiles": [self._profile(p) for p in find_profiles(self.content_root)]})
+        scoped = re.fullmatch(r"/p/([^/]+)/(.+)", path)
+        profile = next((p for p in find_profiles(self.content_root) if scoped and p.name == scoped[1]), None)
+        if not profile:
+            raise ApiError(404, "Not found")
+        rest = scoped[2]
+        archive = Archive(profile / ARCHIVE_NAME)
         try:
-            if path.startswith("/api/"):
-                return self._json(self._api(archive, path[5:], dict(parse_qsl(url.query, keep_blank_values=True))))
-            match = re.fullmatch(r"/(media|thumb|quote|avatar)/(\d{1,15})", path)
+            if rest.startswith("api/"):
+                return self._json(self._api(archive, rest[4:], dict(parse_qsl(url.query, keep_blank_values=True))))
+            match = re.fullmatch(r"(media|thumb|quote|avatar)/(\d{1,15})", rest)
             if not match:
                 raise ApiError(404, "Not found")
-            return self._blob(archive, match[1], int(match[2]), "download" in url.query)
+            return self._blob(profile, archive, match[1], int(match[2]), "download" in parse_qs(url.query, keep_blank_values=True))
+        finally:
+            archive.close()
+
+    @staticmethod
+    def _profile(path: Path) -> dict:
+        try:
+            archive = Archive(path / ARCHIVE_NAME)
+        except ApiError as error:
+            return {"name": path.name, "ready": False, "problem": str(error)}
+        try:
+            return {"name": path.name, "ready": True, "phone": archive.meta["phone"]}
         finally:
             archive.close()
 
@@ -246,14 +263,13 @@ class Handler(BaseHTTPRequestHandler):
             return archive.calls(limit, offset)
         raise ApiError(404, "Not found")
 
-    def _blob(self, archive: Archive, kind: str, number: int, download: bool) -> None:
+    def _blob(self, profile: Path, archive: Archive, kind: str, number: int, download: bool) -> None:
         if kind == "media":
             row = archive.db.execute("SELECT path, mime, name FROM media WHERE id = ?", (number,)).fetchone()
             if not row or not row["path"]:
                 raise ApiError(404, "This file is not in the backup")
-            root = (self.content_root / archive.meta["media_root"] / "Media").resolve()
-            path = (root.parent / row["path"]).resolve()
-            if not path.is_relative_to(root):
+            path = (profile / row["path"]).resolve()
+            if not any(path.is_relative_to((profile / root).resolve()) for root in json.loads(archive.meta["media_roots"])):
                 raise ApiError(404, "Not found")
             return self._file(path, (row["mime"] or "").split(";")[0].strip(), row["name"] or path.name, download)
         if kind == "avatar":
@@ -338,7 +354,7 @@ def main() -> None:
     parser.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="also accept this address in the browser")
     args = parser.parse_args()
     server = make_server(args.host, args.port, content_root=args.content_root, allow_hosts=(*args.allow_host,))
-    if not (args.content_root / ARCHIVE_NAME).is_file():
+    if not any((p / ARCHIVE_NAME).is_file() for p in find_profiles(args.content_root)):
         print("No archive yet. Run: uv run engine/importer.py")
     print(f"Serving WhatsApp archive at http://{args.host}:{args.port}/")
     try:

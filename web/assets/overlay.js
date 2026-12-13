@@ -1,4 +1,4 @@
-import { $, h, icon, clock, fullDate } from "./util.js";
+import { $, h, icon, clock, fullDate, file } from "./util.js";
 import { nameOf, phoneOf, isMe, store } from "./store.js";
 import { personAvatar } from "./message.js";
 import { stopAudio } from "./player.js";
@@ -20,13 +20,13 @@ export function openLightbox(gallery, id) {
     const { media, t, p, me, message, jump } = items[index];
     const playable = media.ok && media.kind !== "image";
     const view = playable
-      ? h("video", { src: `/media/${media.id}`, controls: media.kind !== "gif", autoplay: true, loop: media.kind === "gif", poster: media.thumb ? `/thumb/${media.id}` : "" })
-      : h("img", { src: media.ok ? `/media/${media.id}` : `/thumb/${media.id}`, alt: media.kind === "image" ? "Photo" : "Video preview", class: media.ok ? "" : "preview" });
+      ? h("video", { src: file("media", media.id), controls: media.kind !== "gif", autoplay: true, loop: media.kind === "gif", poster: media.thumb ? file("thumb", media.id) : "" })
+      : h("img", { src: media.ok ? file("media", media.id) : file("thumb", media.id), alt: media.kind === "image" ? "Photo" : "Video preview", class: media.ok ? "" : "preview" });
     const step = (by) => { index += by; draw(); };
     lightbox.replaceChildren(...[
       h("header", {}, h("span", { class: "lightbox-title" }, h("strong", {}, me ? "You" : nameOf(p)), h("small", {}, `${fullDate(t)}, ${clock(t)}`)),
         jump && h("button", { class: "icon-button", type: "button", title: "Show in chat", ariaLabel: "Show in chat", onclick: () => { lightbox.close(); jump(message); } }, icon("chat")),
-        media.ok && h("a", { class: "icon-button", href: `/media/${media.id}?download`, title: "Download", ariaLabel: "Download" }, icon("download")),
+        media.ok && h("a", { class: "icon-button", href: file("media", media.id, true), title: "Download", ariaLabel: "Download" }, icon("download")),
         h("button", { class: "icon-button", type: "button", title: "Close", ariaLabel: "Close", onclick: () => lightbox.close() }, icon("close"))),
       h("div", { class: "stage" }, view),
       !media.ok && h("p", { class: "lightbox-note" }, "Only this small preview is in the backup"),

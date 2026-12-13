@@ -53,7 +53,7 @@ mark { background: none; color: var(--accent); font-weight: 600; }
 .rail-button span { display: none; }
 .rail-button:hover { background: var(--tint); }
 .rail-button[aria-current] { background: var(--active); color: var(--text); }
-.rail-button.theme { margin-top: auto; }
+.rail-button.last { margin-top: auto; }
 .panel { background: var(--panel); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .list-panel { border-right: 1px solid var(--line); }
 .side-panel { width: clamp(320px, 28vw, 420px); border-left: 1px solid var(--line); }
@@ -63,6 +63,11 @@ mark { background: none; color: var(--accent); font-weight: 600; }
 .list, .side-body { flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .list { padding: 0 8px 16px; }
 .list h2 { padding: 16px 12px 8px; color: var(--accent); font-size: 15px; font-weight: 500; }
+.list .filters { padding: 0 12px; }
+.person-row:disabled { color: var(--muted); } div.person-row:hover { background: none; }
+.person-row > .icon { color: var(--accent); }
+.help { padding: 16px 12px; color: var(--muted); font-size: 14px; }
+.help code { font: 13px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; color: var(--text); }
 
 /* Search and filters */
 .search-box { display: flex; align-items: center; gap: 10px; margin: 0 16px; padding: 0 12px; height: 40px; border-radius: 20px; background: var(--field); color: var(--muted); border: 1px solid transparent; flex: none; }
@@ -260,7 +265,7 @@ dialog { border: 0; padding: 0; color: var(--text); }
   .rail, .list-panel, .chat-panel { display: none; }
   .app[data-pane="list"] .list-panel { display: flex; flex: 1; order: 0; border: 0; }
   .app[data-pane="list"] .rail { display: flex; flex-direction: row; order: 1; justify-content: space-around; padding: 6px 0 max(6px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: var(--panel); }
-  .rail-button { width: 72px; height: 48px; border-radius: 12px; align-content: center; } .rail-button span { display: block; font-size: 12px; } .rail-button.theme { margin: 0; } .rail-button[aria-current] { background: none; color: var(--accent); }
+  .rail-button { width: 72px; height: 48px; border-radius: 12px; align-content: center; } .rail-button span { display: block; font-size: 12px; } .rail-button.last { margin: 0; } .rail-button[aria-current] { background: none; color: var(--accent); }
   .app:not([data-pane="list"]) .chat-panel { display: flex; flex: 1; }
   .chat-bar { padding: 0 8px; } .chat-bar .back { display: grid; }
   .side-panel { width: 100%; border: 0; }

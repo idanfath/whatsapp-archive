@@ -1,4 +1,4 @@
-import { h, icon, clock, duration, spoken, fileSize, fullDate, phoneNumber, plural, webUrl } from "./util.js";
+import { h, icon, clock, duration, spoken, fileSize, fullDate, phoneNumber, plural, webUrl, file } from "./util.js";
 import { nameOf, colorOf, iconFor, summary, systemText, deletedText, callTitle, store } from "./store.js";
 import { rich, isJumbo } from "./text.js";
 import { voice } from "./player.js";
@@ -8,7 +8,7 @@ const LONG_TEXT = 900;
 
 export function avatar(chat, size = "") {
   const tone = colorOf(chat.person || chat.id);
-  if (chat.photo) return h("img", { class: `avatar ${size}`, src: `/avatar/${chat.id}`, alt: "" });
+  if (chat.photo) return h("img", { class: `avatar ${size}`, src: file("avatar", chat.id), alt: "" });
   return h("span", { class: `avatar ${size} ${tone}` }, silhouette(chat.kind === "group"));
 }
 export const personAvatar = (person, size = "") => h("span", { class: `avatar ${size} ${colorOf(person)}` }, silhouette(false));
@@ -36,12 +36,12 @@ function missing(media, label) {
 export function tile(media, gallery, { fill = false, extra = 0 } = {}) {
   const moving = media.kind !== "image";
   const label = media.kind === "image" ? "Photo" : media.kind === "gif" ? "GIF" : "Video";
-  const source = !media.ok || (moving && media.thumb) ? (media.thumb ? `/thumb/${media.id}` : null) : moving ? null : `/media/${media.id}`;
+  const source = !media.ok || (moving && media.thumb) ? (media.thumb ? file("thumb", media.id) : null) : moving ? null : file("media", media.id);
   const content = [];
   if (source) {
     content.push(h("img", { src: source, alt: label, loading: "lazy", decoding: "async", class: media.ok ? "" : "faded",
       onerror: (event) => event.target.replaceWith(h("span", { class: "tile-empty" }, icon("image"))) }));
-  } else if (media.ok) content.push(h("video", { src: `/media/${media.id}#t=0.1`, preload: "metadata", muted: true }));
+  } else if (media.ok) content.push(h("video", { src: `${file("media", media.id)}#t=0.1`, preload: "metadata", muted: true }));
   else content.push(h("span", { class: "tile-empty" }, icon(iconFor(media))));
   if (media.ok && moving) content.push(h("span", { class: "play-badge" }, icon("play")));
   if (media.dur) content.push(h("span", { class: "tile-label" }, icon("video"), duration(media.dur)));
@@ -54,7 +54,7 @@ export function tile(media, gallery, { fill = false, extra = 0 } = {}) {
 
 function quoteBlock(quote, context) {
   const author = quote.me ? store.me : quote.p;
-  const visual = quote.thumb ? h("img", { src: `/quote/${quote.thumb}`, alt: "", loading: "lazy" }) : null;
+  const visual = quote.thumb ? h("img", { src: file("quote", quote.thumb), alt: "", loading: "lazy" }) : null;
   const kindIcon = iconFor({ kind: quote.kind });
   return h("button", { class: `quote ${colorOf(quote.me ? 0 : author)}`, type: "button", disabled: !quote.id, title: quote.id ? "Go to message" : "The original message isn't in this backup",
     onclick: () => context.jump(quote.id) },
@@ -88,14 +88,14 @@ function documentBlock(media) {
   const details = [media.pages && plural(media.pages, "page"), type, fileSize(media.size)].filter(Boolean).join(" · ");
   const content = [h("span", { class: "file-type", data: { type: type.toLowerCase() } }, type.slice(0, 4)),
     h("span", {}, h("strong", {}, media.name || "Document"), h("small", {}, media.ok ? details : `${details} · Not in this backup`))];
-  return media.ok ? h("a", { class: "card", href: `/media/${media.id}`, target: "_blank", rel: "noopener" }, content, icon("download")) : h("div", { class: "card lost" }, content);
+  return media.ok ? h("a", { class: "card", href: file("media", media.id), target: "_blank", rel: "noopener" }, content, icon("download")) : h("div", { class: "card lost" }, content);
 }
 
 function linkBlock(link) {
   const url = webUrl(link.url);
   if (!url) return null;
   return h("a", { class: "link-card", href: url.href, target: "_blank", rel: "noopener noreferrer" },
-    link.thumb && h("img", { src: `/thumb/${link.thumb}`, alt: "", loading: "lazy" }), h("span", {}, h("strong", {}, link.title), link.about && h("span", {}, link.about), h("small", {}, url.hostname.replace(/^www\./, ""))));
+    link.thumb && h("img", { src: file("thumb", link.thumb), alt: "", loading: "lazy" }), h("span", {}, h("strong", {}, link.title), link.about && h("span", {}, link.about), h("small", {}, url.hostname.replace(/^www\./, ""))));
 }
 
 function albumBlock(message, gallery) {
@@ -112,7 +112,7 @@ function mediaBlock(message, gallery) {
   if (media.kind === "document") return documentBlock(media);
   if (media.kind === "audio") return media.ok ? voice(media) : missing(media, `${media.wave ? "Voice message" : "Audio"}${media.dur ? ` · ${duration(media.dur)}` : ""}`);
   if (media.kind === "sticker") {
-    const source = media.ok && media.mime !== "application/was" ? `/media/${media.id}` : media.thumb ? `/thumb/${media.id}` : null;
+    const source = media.ok && media.mime !== "application/was" ? file("media", media.id) : media.thumb ? file("thumb", media.id) : null;
     return source ? h("img", { class: "sticker", src: source, alt: "Sticker", loading: "lazy" }) : missing(media, "Sticker");
   }
   if (!media.ok && !media.thumb) return missing(media, { image: "Photo", gif: "GIF", note: "Video message" }[media.kind] || "Video");
@@ -164,7 +164,7 @@ export function renderMessage(message, context) {
   const media = message.media?.[0];
   const visual = ["image", "video", "gif", "album"].includes(message.kind) && (message.kind === "album" ? message.media : media?.ok || media?.thumb);
   const bare = (message.kind === "sticker" && (media?.thumb || (media?.ok && media.mime !== "application/was"))) || (message.kind === "note" && (media?.ok || media?.thumb));
-  const meta = h("span", { class: "meta" }, message.pinned && icon("pushpin"), message.star && icon("starred"), message.edited && "Edited ", clock(message.t), ticks(message));
+  const meta = h("span", { class: "meta" }, message.pinned && icon("pushpin"), message.star && icon("starred"), message.edited && "Edited ", message.recalled && h("span", { title: "Deleted for everyone later. Kept from an older backup." }, "Deleted later "), clock(message.t), ticks(message));
   const author = context.group && !message.me && h("button", { class: `author ${colorOf(message.p)}`, type: "button", data: { person: message.p } }, nameOf(message.p),
     store.people[message.p]?.[0] && !store.people[message.p][2] ? h("small", {}, phoneNumber(store.people[message.p][1])) : null);
   const bubble = h("div", { class: ["bubble", visual && "visual", visual && !message.text && "overlay-meta", bare && "bare", message.reactions && "reacted"].filter(Boolean).join(" ") },

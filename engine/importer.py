@@ -2,26 +2,24 @@
 # requires-python = ">=3.11"
 # dependencies = ["pycryptodome>=3.20"]
 # ///
-"""Build content/archive.sqlite3 from a WhatsApp Android backup.
+"""Build content/<profile>/archive.sqlite3 from WhatsApp Android backups.
 
-Reads <source>/WhatsApp/Databases/msgstore.db(.crypt15) using the 64-digit key
-in <source>/WhatsApp/key.txt. The backup is decrypted in memory and never
-modified. Names come from content/contacts/*.vcf.
+Each profile is one account. All backups in content/<profile>/<backup>/WhatsApp
+are combined: Databases/msgstore.db(.crypt15) is decrypted in memory using the
+64-digit key in key.txt, and files in Media are used from whichever backup has
+them. Backups are only read. Names come from content/<profile>/contacts/*.vcf.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
-import hmac
 import json
 import os
 import re
 import sqlite3
 import sys
 import time
-import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -29,10 +27,9 @@ from typing import Any, Iterable, Iterator
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from engine.config import ARCHIVE_NAME, CONTENT_ROOT
+from engine.backups import Backup, Merged, read_backup
+from engine.config import ARCHIVE_NAME, CONTENT_ROOT, SCHEMA_VERSION, find_profiles
 from engine.contacts import load_contacts, parse_vcards
-
-SCHEMA_VERSION = "3"
 
 SCHEMA = """
 PRAGMA journal_mode=OFF;
@@ -91,50 +88,10 @@ _URL = re.compile(r"https?://[^\s<>\"]+", re.IGNORECASE)
 _MENTION = re.compile(r"@(\d{6,})")
 
 
-def read_backup(path: Path, key_file: Path) -> bytes:
-    """Return a plain SQLite file from msgstore.db or msgstore.db.crypt15."""
-
-    raw = path.read_bytes()
-    if raw.startswith(b"SQLite format 3\0"):
-        return raw
-    try:
-        from Crypto.Cipher import AES
-    except ModuleNotFoundError:
-        raise SystemExit("Missing pycryptodome. Run: uv run engine/importer.py") from None
-    if not key_file.is_file():
-        raise SystemExit(f"Put the 64-digit backup key in {key_file}")
-    root = bytes.fromhex(re.sub(r"\s", "", key_file.read_text()))
-    derived = hmac.new(b"\0" * 32, root, hashlib.sha256).digest()
-    key = hmac.new(derived, b"backup encryption\x01", hashlib.sha256).digest()
-    cipher = AES.new(key, AES.MODE_GCM, nonce=raw[8:24])
-    try:
-        return zlib.decompress(cipher.decrypt_and_verify(raw[raw[0] + 2 : -32], raw[-32:-16]))
-    except ValueError:
-        raise SystemExit(f"{key_file} does not match {path.name}") from None
-
-
-class Backup:
-    """Read access to msgstore that tolerates tables and columns missing in other app versions."""
-
-    def __init__(self, image: bytes):
-        # Bytes 18-19 switch the file from WAL to rollback mode, which in-memory databases need.
-        image = image[:18] + b"\1\1" + image[20:]
-        self.db = sqlite3.connect(":memory:")
-        self.db.deserialize(image)
-        self.db.text_factory = lambda value: value.decode("utf-8", "replace")
-
-    def rows(self, table: str, *columns: str) -> Iterator[tuple]:
-        present = {row[1] for row in self.db.execute(f'PRAGMA table_info("{table}")')}
-        if not present:
-            return iter(())
-        fields = ", ".join(f'"{c}"' if c in present else "NULL" for c in columns)
-        return self.db.execute(f'SELECT {fields} FROM "{table}"')
-
-
 class People:
     """Merge phone and privacy (LID) identities into one person each."""
 
-    def __init__(self, backup: Backup, contacts: dict[str, str]):
+    def __init__(self, backup: Merged, contacts: dict[str, str]):
         self.jids = {i: (user or "", server or "", raw) for i, user, server, raw in
                      backup.rows("jid", "_id", "user", "server", "raw_string")}
         self.phone_of = {}
@@ -221,19 +178,30 @@ def _compact(value: dict) -> dict:
     return {k: v for k, v in value.items() if v not in (None, "", [], {}, False)}
 
 
-def _media_path(source_root: Path, value: str | None) -> str | None:
-    """Return the path relative to WhatsApp/ when the file exists inside WhatsApp/Media."""
+class Files:
+    """Find received files across the Media folders of a profile's backups."""
 
-    if not value:
-        return None
-    relative = value.replace("\\", "/")
-    media_at = relative.find("Media/")
-    if media_at < 0:
-        return None
-    relative = relative[media_at:]
-    root = (source_root / "Media").resolve()
-    path = (source_root / relative).resolve()
-    return relative if path.is_relative_to(root) and path.is_file() else None
+    def __init__(self, profile: Path, sources: list[Path]):
+        self.profile = profile
+        self.roots = [(source, (source / "Media").resolve()) for source in sources]
+
+    def find(self, size: int | None, *recorded: str | None) -> str | None:
+        """Return the file's path below the profile folder. A copy of the recorded size wins over others."""
+
+        fallback = None
+        for value in recorded:
+            relative = (value or "").replace("\\", "/")
+            media_at = relative.find("Media/")
+            if media_at < 0:
+                continue
+            for source, root in self.roots:
+                path = source / relative[media_at:]
+                if path.resolve().is_relative_to(root) and path.is_file():
+                    found = os.path.relpath(path, self.profile)
+                    if size is None or path.stat().st_size == size:
+                        return found
+                    fallback = fallback or found
+        return fallback
 
 
 def _group(rows: Iterable[tuple]) -> dict[Any, list]:
@@ -243,38 +211,54 @@ def _group(rows: Iterable[tuple]) -> dict[Any, list]:
     return grouped
 
 
-def find_source(content_root: Path) -> Path:
-    """Return the newest backup's WhatsApp folder."""
+def find_backups(profile: Path) -> list[tuple[Path, Path]]:
+    """Return the (WhatsApp folder, message database) of each backup in a profile."""
 
-    found = [p for pattern in ("*/WhatsApp/Databases/msgstore.db*", "WhatsApp/Databases/msgstore.db*")
-             for p in content_root.glob(pattern) if p.name in {"msgstore.db", "msgstore.db.crypt15"}]
+    found = []
+    for source in sorted(profile.glob("*/WhatsApp")):
+        for name in ("msgstore.db", "msgstore.db.crypt15"):
+            if (source / "Databases" / name).is_file():
+                found.append((source, source / "Databases" / name))
+                break
     if not found:
-        raise SystemExit(f"No WhatsApp/Databases/msgstore.db.crypt15 found under {content_root}")
-    return max(found, key=lambda p: p.stat().st_mtime).parent.parent
+        raise SystemExit(f"No <backup>/WhatsApp/Databases/msgstore.db.crypt15 found in {profile}")
+    return found
 
 
-def build(content_root: Path, source_root: Path | None = None, log=lambda message: None) -> dict[str, int]:
-    content_root = content_root.resolve()
-    source_root = (source_root or find_source(content_root)).resolve()
-    databases = source_root / "Databases"
-    plain = databases / "msgstore.db"
-    log(f"Reading {source_root}")
-    backup = Backup(read_backup(plain if plain.is_file() else databases / "msgstore.db.crypt15", source_root / "key.txt"))
-    contacts = load_contacts(content_root / "contacts")
+def build(profile: Path, log=lambda message: None) -> dict[str, int]:
+    """Combine every backup in the profile into its archive."""
 
-    output = content_root / ARCHIVE_NAME
+    profile = profile.resolve()
+    backups = []
+    sources = {}
+    for source, database in find_backups(profile):
+        name = source.parent.name
+        log(f"Reading {profile.name}/{name}")
+        backups.append(Backup(read_backup(database, source / "key.txt"), name))
+        sources[name] = source
+    backup = Merged(backups)
+    contacts = load_contacts(profile / "contacts")
+    # Newest first. A folder with only Media and no database still supplies files.
+    ordered = [sources[b.name] for b in backup.backups]
+    ordered += [source for source in sorted(profile.glob("*/WhatsApp")) if source not in ordered]
+
+    output = profile / ARCHIVE_NAME
     temporary = output.with_name(output.name + ".tmp")
     temporary.unlink(missing_ok=True)
     os.close(os.open(temporary, os.O_CREAT | os.O_WRONLY, 0o600))
     target = sqlite3.connect(temporary)
     try:
         target.executescript(SCHEMA)
-        stats = _Import(backup, People(backup, contacts), source_root, target, log).run()
+        people = People(backup, contacts)
+        stats = _Import(backup, people, Files(profile, ordered), target, log).run()
+        me = stats.pop("me")
         target.executemany("INSERT INTO meta VALUES (?, ?)", {
             "schema": SCHEMA_VERSION,
             "built": str(int(time.time())),
-            "media_root": os.path.relpath(source_root, content_root),
-            "me": str(stats.pop("me") or ""),
+            "me": str(me or ""),
+            "phone": next((key for key, number in people.ids.items() if number == me and ":" not in key), ""),
+            "backups": json.dumps(backup.summary(), ensure_ascii=False),
+            "media_roots": json.dumps([os.path.relpath(source / "Media", profile) for source in ordered], ensure_ascii=False),
         }.items())
         target.executescript(INDEXES)
         target.commit()
@@ -285,17 +269,27 @@ def build(content_root: Path, source_root: Path | None = None, log=lambda messag
         temporary.unlink(missing_ok=True)
         raise
     finally:
-        backup.db.close()
+        backup.close()
     return stats
 
 
 class _Import:
-    def __init__(self, backup: Backup, people: People, source_root: Path, target: sqlite3.Connection, log):
-        self.backup, self.people, self.source_root, self.target, self.log = backup, people, source_root, target, log
+    def __init__(self, backup: Merged, people: People, files: Files, target: sqlite3.Connection, log):
+        self.backup, self.people, self.files, self.target, self.log = backup, people, files, target, log
         rows = backup.rows
-        self.media = {r[0]: r[1:] for r in rows("message_media", "message_row_id", "file_path", "mime_type", "media_name",
-                      "file_length", "width", "height", "media_duration", "file_hash", "media_caption", "page_count")}
+        media = ("message_media", "message_row_id", "file_path", "mime_type", "media_name", "file_length", "width", "height",
+                 "media_duration", "file_hash", "media_caption", "page_count")
+        self.media = {r[0]: r[1:] for r in rows(*media)}
         self.thumbs = {i: t for i, t in rows("message_thumbnail", "message_row_id", "thumbnail") if t}
+        # The phone may have cleared a file or preview that another backup still has.
+        self.other_paths = defaultdict(list)
+        for source, *record in backup.spare(*media):
+            self.media.setdefault(source, tuple(record))
+            if record[0] and record[0] != self.media[source][0]:
+                self.other_paths[source].append(record[0])
+        for source, thumb in backup.spare("message_thumbnail", "message_row_id", "thumbnail"):
+            if thumb:
+                self.thumbs.setdefault(source, thumb)
         self.hash_thumbs = {h: t for h, t in rows("media_hash_thumbnail", "media_hash", "thumbnail") if t}
         self.waveforms = dict(rows("audio_data", "message_row_id", "waveform"))
         self.quotes = {r[0]: r[1:] for r in rows("message_quoted", "message_row_id", "key_id", "from_me",
@@ -482,11 +476,11 @@ class _Import:
         if not record:
             return None
         path, mime, name, size, width, height, duration, digest, _, pages = record
-        path = _media_path(self.source_root, path)
+        path = self.files.find(size, path, *self.other_paths[source])
         # WhatsApp stores HD and motion copies separately; use one if the main file is gone.
         for copy in self.duplicates.get(source, []):
             other = self.media.get(copy)
-            if not path and other and (found := _media_path(self.source_root, other[0])):
+            if not path and other and (found := self.files.find(other[3], other[0], *self.other_paths[copy])):
                 path, mime = found, other[1] or mime
                 kind = "video" if (mime or "").startswith("video/") else kind
         thumb = self._thumb(f"m{source}", self.thumbs.get(source) or self.hash_thumbs.get(digest))
@@ -585,7 +579,7 @@ class _Import:
         incoming = None if from_me else self.people.get(sender)
         data.update(_compact({
             "kind": kind, "text": text, "me": bool(from_me), "p": incoming, "status": STATUS.get(status) if from_me else None,
-            "star": bool(row[9]), "edited": source in self.edited, "pinned": source in self.pinned,
+            "star": bool(row[9]), "edited": source in self.edited, "recalled": source in self.backup.recalled, "pinned": source in self.pinned,
             "fwd": None if score is None else 2 if score >= 5 else 1,
             "quote": quote, "media": media,
             "album": self.albums.get(source) if kind == "album" else None,
@@ -653,12 +647,20 @@ class _Import:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("profile", nargs="*", help="profiles to import (default: all)")
     parser.add_argument("--content-root", type=Path, default=CONTENT_ROOT)
-    parser.add_argument("--source", type=Path, help="a backup's WhatsApp folder (default: the newest one)")
     args = parser.parse_args()
-    started = time.time()
-    stats = build(args.content_root, args.source, log=print)
-    print(", ".join(f"{value:,} {name}" for name, value in stats.items()) + f" in {time.time() - started:.0f}s")
+    for old in args.content_root.glob("*/WhatsApp"):
+        print(f"Skipped {old.parent}: move it into a profile folder, like {args.content_root / 'me' / old.parent.name}", file=sys.stderr)
+    profiles = {p.name: p for p in find_profiles(args.content_root)}
+    if unknown := [name for name in args.profile if name not in profiles]:
+        raise SystemExit(f"No backups for {', '.join(unknown)}. Profiles: {', '.join(profiles) or 'none'}")
+    if not profiles:
+        raise SystemExit(f"No backups yet. Put one in {args.content_root}/<profile>/<backup>/WhatsApp")
+    for name in args.profile or profiles:
+        started = time.time()
+        stats = build(profiles[name], log=print)
+        print(f"{name}: " + ", ".join(f"{value:,} {label}" for label, value in stats.items()) + f" in {time.time() - started:.0f}s")
 
 
 if __name__ == "__main__":

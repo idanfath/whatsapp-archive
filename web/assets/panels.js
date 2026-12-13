@@ -1,8 +1,9 @@
-import { h, icon, api, listTime, clock, dayKey, dayLabel, duration, fileSize, fullDate, number, plural, webUrl } from "./util.js";
+import { h, icon, api, listTime, clock, dayKey, dayLabel, duration, fileSize, fullDate, number, plural, webUrl, file } from "./util.js";
 import { store, chatName, nameOf, phoneOf, iconFor, summary, isMe } from "./store.js";
 import { avatar, personAvatar, ticks, tile } from "./message.js";
 import { rich, snippet } from "./text.js";
 import { personRow } from "./overlay.js";
+import { settingsView } from "./settings.js";
 
 const link = (chat, message) => `#${chat}${message ? `/${message}` : ""}`;
 
@@ -58,7 +59,7 @@ function endless(root, scroller, load) {
 
 const nothing = (text) => h("p", { class: "nothing" }, text);
 
-/** Left panel: chats, calls and starred messages. */
+/** Left panel: chats, calls, starred messages and settings. */
 export class ListPanel {
   constructor(root) {
     this.root = root;
@@ -73,7 +74,7 @@ export class ListPanel {
     this.view = view;
     this.query = "";
     this.cleanup();
-    const titles = { chats: "Chats", calls: "Calls", starred: "Starred messages", archived: "Archived", locked: "Locked chats" };
+    const titles = { chats: "Chats", calls: "Calls", starred: "Starred messages", archived: "Archived", locked: "Locked chats", settings: "Settings" };
     const nested = view === "archived" || view === "locked";
     this.list = h("div", { class: "list", id: "list" });
     this.input = h("input", { type: "search", placeholder: "Search chats and messages", ariaLabel: "Search chats and messages", autocomplete: "off",
@@ -111,6 +112,7 @@ export class ListPanel {
     this.list.replaceChildren();
     if (this.view === "calls") return this.drawCalls();
     if (this.view === "starred") return this.drawStarred(this.list);
+    if (this.view === "settings") return this.list.append(...settingsView());
     if (this.query) return this.drawSearch();
     const inView = { archived: (c) => c.archived && !c.locked, locked: (c) => c.locked, chats: (c) => !c.archived && !c.locked }[this.view];
     let chats = store.chats.filter(inView);
@@ -255,7 +257,7 @@ export class SidePanel {
         const heading = label !== month ? [h("h3", {}, label)] : [];
         month = label;
         if (tab === "links") return [...heading, linkRow(entry)];
-        if (tab === "docs") return [...heading, h("div", { class: "doc-row" }, h("a", { class: "person-row", href: entry.ok ? `/media/${entry.id}` : link(chat.id, entry.message), target: entry.ok ? "_blank" : null }, icon("file"),
+        if (tab === "docs") return [...heading, h("div", { class: "doc-row" }, h("a", { class: "person-row", href: entry.ok ? file("media", entry.id) : link(chat.id, entry.message), target: entry.ok ? "_blank" : null }, icon("file"),
           h("span", {}, h("strong", {}, entry.name || "Document"), h("small", {}, `${[fileSize(entry.size), fullDate(entry.t)].filter(Boolean).join(" · ")}`))))];
         loaded.push({ media: entry, t: entry.t, p: entry.p, me: entry.me, message: entry.message, jump: (id) => this.jump(id, chat) });
         return [...heading, tile(entry, () => loaded, { fill: true })];
