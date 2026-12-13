@@ -33,12 +33,18 @@ TABLES = {
     "message_call_log": "message_row_id call_log_row_id",
     "call_log": "_id jid_row_id from_me timestamp video_call duration call_result group_jid_row_id",
     "group_participant_user": "group_jid_row_id user_jid_row_id rank",
+    "favorite": "jid_row_id",
+    "audio_data": "message_row_id waveform",
+    "message_location": "message_row_id latitude longitude place_name place_address",
+    "message_edit_info": "message_row_id",
+    "message_forwarded": "message_row_id forward_score",
+    "message_system_photo_change": "message_row_id new_photo",
 }
 
 ME, ALICE, ALICE_LID, BOB, GROUP, LOCKED = 1, 2, 3, 4, 5, 6
 
 
-def _database(source: Path):
+def new_database(source: Path):
     """Create an empty message database and return it with a function that fills its tables."""
 
     (source / "Databases").mkdir(parents=True)
@@ -65,7 +71,7 @@ def create(profile: Path) -> None:
     (contacts / "contacts.vcf").write_text(
         "BEGIN:VCARD\nFN:Alice\nTEL;waid=62811:+62 811\nEND:VCARD\nBEGIN:VCARD\nFN:Locked Friend\nTEL:0899\nEND:VCARD\n")
 
-    db, add = _database(source)
+    db, add = new_database(source)
     add("jid", (ME, "62800", "s.whatsapp.net", "62800@s.whatsapp.net"), (ALICE, "62811", "s.whatsapp.net", "62811@s.whatsapp.net"),
         (ALICE_LID, "999111", "lid", "999111@lid"), (BOB, "62822", "s.whatsapp.net", "62822@s.whatsapp.net"),
         (GROUP, "123", "g.us", "123@g.us"), (LOCKED, "62899", "s.whatsapp.net", "62899@s.whatsapp.net"))
@@ -126,7 +132,7 @@ def create_older(profile: Path) -> None:
     images = source / "Media" / "WhatsApp Images"
     images.mkdir(parents=True)
     (images / "gone.png").write_bytes(PNG)
-    db, add = _database(source)
+    db, add = new_database(source)
     me, bob, alice, carol, group = range(1, 6)
     add("jid", (me, "62800", "s.whatsapp.net", "62800@s.whatsapp.net"), (bob, "62822", "s.whatsapp.net", "62822@s.whatsapp.net"),
         (alice, "62811", "s.whatsapp.net", "62811@s.whatsapp.net"), (carol, "62833", "s.whatsapp.net", "62833@s.whatsapp.net"),
