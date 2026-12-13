@@ -1,1 +1,2 @@
-# Runtime uses only the Python standard library.
+# Only the importer needs this; the viewer runs on the standard library.
+pycryptodome>=3.20

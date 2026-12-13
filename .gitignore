@@ -1,6 +1,6 @@
 .tokensave
 SamsungFold4*
-content/SamsungFold4*
+content/
 **/__pycache__/
 *.pyc
 node_modules/

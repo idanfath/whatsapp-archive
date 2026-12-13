@@ -3,77 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A private, local viewer for your WhatsApp conversation archive.">
-  <meta name="theme-color" content="#17372c">
-  <title>Conversation Archive</title>
-  <link rel="stylesheet" href="/web/assets/styles.css">
+  <meta name="description" content="Browse your WhatsApp backup on this computer.">
+  <title>WhatsApp archive</title>
+  <link rel="icon" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/theme.js"></script>
+  <script type="module" src="/assets/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#message-viewport">Skip to conversation</a>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Archive navigation">
-      <div class="sidebar-head">
-        <div class="select-wrap">
-          <select id="source-select"></select>
-          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
-        </div>
-        <nav class="tabs" aria-label="Archive sections">
-          <button class="tab active" data-tab="chats" type="button" aria-selected="true">
-            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 4.8h14v9H8l-4 3v-3H3v-9Z"/></svg>
-            Chats
-          </button>
-          <button class="tab" data-tab="calls" type="button" aria-selected="false">
-            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.1 3.5 7.8 3l1.5 4-1.7 1.3a11.2 11.2 0 0 0 4.1 4.1l1.3-1.7 4 1.5-.5 2.7c-.2 1-1 1.7-2 1.6C8.6 16 4 11.4 3.5 5.5c-.1-1 .6-1.8 1.6-2Z"/></svg>
-            Calls
-          </button>
-        </nav>
-        <label class="search-wrap" for="sidebar-search">
-          <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4 4"/></svg>
-          <input id="sidebar-search" type="search" placeholder="Search all messages" autocomplete="off">
-          <kbd aria-hidden="true">/</kbd>
-        </label>
-      </div>
-      <div id="sidebar-list" class="sidebar-list" role="list"></div>
-    </aside>
-
-    <main id="main-content" class="main-panel">
-      <header id="main-header" class="main-header">
-        <div class="conversation-heading">
-          <div class="conversation-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 3.5V5.5Z"/></svg>
-          </div>
-          <div class="main-header-copy">
-            <div class="eyebrow">Conversation archive</div>
-            <h2 id="main-title">Choose a chat</h2>
-          </div>
-        </div>
-        <div class="main-header-tools">
-          <div id="local-search-controls" class="local-search" hidden>
-            <label class="local-search-field" for="local-search">
-              <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4 4"/></svg>
-              <input id="local-search" type="search" placeholder="Find in chat" autocomplete="off">
-            </label>
-            <span id="local-search-count" class="local-search-count" aria-live="polite">0 / 0</span>
-            <button id="local-search-prev" class="icon-button" type="button" aria-label="Previous result" title="Previous result (Shift+Enter)">↑</button>
-            <button id="local-search-next" class="icon-button" type="button" aria-label="Next result" title="Next result (Enter)">↓</button>
-            <button id="local-search-clear" class="icon-button clear-button" type="button" aria-label="Clear chat search" title="Clear chat search (Escape)">×</button>
-          </div>
-          <div id="main-meta" class="main-meta"></div>
-        </div>
-      </header>
-      <div id="status" class="status" role="status" aria-live="polite"></div>
-      <section id="message-viewport" class="message-viewport" aria-live="polite">
-        <div class="welcome">
-          <div class="welcome-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 40"><path d="M7 9h26v19H16l-9 6V9Z"/><path d="M13 16h14M13 21h10"/></svg>
-          </div>
-          <div class="eyebrow">Ready when you are</div>
-          <h2>Open a conversation</h2>
-          <p>Choose a chat from the archive. Messages load only when you ask for them.</p>
-        </div>
-      </section>
-    </main>
+  <div class="app" id="app" data-pane="list">
+    <nav class="rail" id="rail" aria-label="Sections"></nav>
+    <section class="panel list-panel" id="list-panel" aria-label="Chats"></section>
+    <main class="chat-panel" id="chat-panel"></main>
+    <aside class="panel side-panel" id="side-panel" hidden></aside>
   </div>
-  <script type="module" src="/web/assets/app.js"></script>
+  <dialog id="lightbox" class="lightbox" aria-label="Media viewer"></dialog>
+  <dialog id="popup" class="popup"></dialog>
 </body>
 </html>

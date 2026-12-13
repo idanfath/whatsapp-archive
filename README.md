@@ -1,65 +1,39 @@
-# WhatsApp Archive Viewer
+# WhatsApp archive
 
-A small local viewer for the exported WhatsApp archive. The original export remains under `content/` and is never rewritten.
+Browse a WhatsApp Android backup in your browser, looking and working like WhatsApp Web. Everything stays on this computer.
 
-## Run
+## Use it
 
-From the project root:
-
-```bash
-python3 engine/indexer.py
-python3 engine/server.py
-```
-
-Open <http://127.0.0.1:8765/>. The indexer can be rerun after adding or replacing an archive source.
-
-Useful options:
+1. Put the phone's `WhatsApp` folder in `content/<any name>/WhatsApp`, with the 64-digit backup key in `WhatsApp/key.txt`.
+2. Optional: put exported contacts (`.vcf`) in `content/contacts/` so people show up by name.
+3. Import, then start:
 
 ```bash
-python3 engine/indexer.py --content-root path/to/content
-python3 engine/server.py --host 127.0.0.1 --port 8765
+uv run engine/importer.py     # about 20 seconds; run again after changing the backup or contacts
+python3 engine/server.py      # http://127.0.0.1:8765
 ```
 
-`WHATSAPP_CONTENT_ROOT` may provide a different content directory. The default is `content/` beside `engine/` and `web/`.
+Without uv: `pip install -r requirements.txt`, then `python3 engine/importer.py`.
 
-## Behavior
+Numbers saved without a country code are read as Indonesian. Set `WHATSAPP_COUNTRY_CODE` to change that.
 
-- The browser initially loads only `content/archive_index.json`.
-- Selecting a chat loads and normalizes only that chat JSON through the local server.
-- The newest 300 messages render first; older messages are prepended while scrolling upward.
-- Group identity comes from the JSON outer JID and the inner chat name, never from a group filename.
-- Attachments remain rooted in the original archive. Missing media is shown as unavailable.
-- Calls have a separate view. Status broadcast data stays excluded from the chat list.
-- Unknown message types remain visible as neutral unsupported events with raw type/data retained in the API response.
+Shortcuts: `/` or `Ctrl+K` searches everything, `Ctrl+F` searches the open chat, `Esc` closes.
+
+## How it works
+
+- `engine/importer.py` decrypts `msgstore.db.crypt15` in memory and writes `content/archive.sqlite3`. The backup itself is never changed. With several backups it uses the newest; `--source` picks another.
+- `engine/server.py` serves that file read-only, a page of messages at a time. It only answers requests addressed to this computer, and only sends files that belong to a message.
+- `web/` is plain JavaScript and CSS with no build step.
+
+`content/archive.sqlite3` holds your messages unencrypted. Git ignores it and only your user can read it.
+
+Names starting with `~` come from contact cards shared in chats, not from your contacts. System messages the importer can't identify are left out.
 
 ## Tests
 
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-The tests use small redacted fixtures and cover indexing, outer-JID identity, contact fallback, message normalization, replies, reactions, attachments, calls, static serving, and media Range responses.
-
-The reproducible browser regression suite uses a generated redacted fixture archive and requires Node.js 20+:
+Both suites use a small made-up backup.
 
 ```bash
-npm install
-npx playwright install chromium
-npx playwright test
+python3 -m unittest discover -s tests
+npm install && npx playwright install chromium && npx playwright test
 ```
-
-It covers chat loading, cached Calls → Chats navigation, source switching, selected-chat search, older-message prepending, date-divider deduplication, stale responses, attachment rendering, and browser errors.
-
-## Structure
-
-```text
-engine/       indexer, normalization boundary, configuration, local server
-web/          static HTML, JavaScript, and CSS
-content/      original archive sources plus generated archive_index.json
-tests/        redacted fixtures and regression tests
-e2e/          generated-fixture Playwright regression test
-llm/          archive format report and implementation journal
-legacy/       preserved generated viewer artifacts from the previous design
-```
-
-`batch_decrypt.py` remains separate because it prepares encrypted backups and is not part of viewer operation.

@@ -1,8 +1,0 @@
-{
-  "000000000000000": {
-    "name": "Calls",
-    "messages": {
-      "1": {"from_me": true, "timestamp": 4, "time": "00:00", "media": false, "key_id": "call:1", "meta": true, "data": "Outgoing video call to 123", "sender": "123", "safe": true, "mime": null, "message_type": null, "received_timestamp": null, "read_timestamp": null, "reply": null, "quoted_data": null, "caption": null, "thumb": null, "sticker": false, "reactions": {}}
-    }
-  }
-}
