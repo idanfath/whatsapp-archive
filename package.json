@@ -1,6 +1,7 @@
 {
   "name": "whatsapp-archive-viewer",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "test:e2e": "playwright test"
   },
